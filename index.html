@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Copa Liga Barrial 2026</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0b0f1a; -webkit-tap-highlight-color: transparent; }
+    .active-tab { color: #22c55e; border-bottom: 3px solid #22c55e; }
+    .table-container { background-color: #121826; border: 1px solid #1f2937; }
+    
+    .pts-badge {
+      background-color: #0d1a1a;
+      color: #22c55e;
+      padding: 4px 12px;
+      border-radius: 10px;
+      font-weight: 800;
+      display: inline-block;
+      min-width: 40px;
+      border: 1px solid rgba(34, 197, 94, 0.2);
+    }
+
+    /* Scrollbar invisible para móviles pero funcional */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .fade-in { animation: fadeIn 0.4s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="text-slate-300 antialiased overflow-x-hidden">
+
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+
+const API_KEY = "AIzaSyApGYcd8sgEVoZvlwZvRS5qByRcbSmaUzI";
+const SPREADSHEET_ID = "1TmRqkpdzmiwaqGL8wGLhuj5ymc-LZsAsLQxC3jwJ11U";
+const TABLA_SHEET = "Tabla_Posiciones";
+const PARTIDOS_SHEET = "Rol_Partidos";
+
+function App() {
+  const [tabla, setTabla] = useState([]);
+  const [partidos, setPartidos] = useState([]);
+  const [busqueda, setBusqueda] = useState("");
+  const [tabActiva, setTabActiva] = useState("tabla");
+
+  const fetchData = async () => {
+    try {
+      const [resT, resP] = await Promise.all([
+        fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${TABLA_SHEET}?key=${API_KEY}`),
+        fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${PARTIDOS_SHEET}?key=${API_KEY}`)
+      ]);
+      const dataT = await resT.json();
+      const dataP = await resP.json();
+
+      if (dataT.values) {
+        const rows = dataT.values.slice(1).map(fila => {
+          const gf = Number(fila[5]) || 0;
+          const gc = Number(fila[6]) || 0;
+          return {
+            club: fila[0] || "Equipo",
+            pj: fila[1] || "0",
+            pg: fila[2] || "0",
+            pp: fila[3] || "0",
+            pe: fila[4] || "0",
+            gf: gf,
+            gc: gc,
+            dg: gf - gc, // CÁLCULO AUTOMÁTICO DE DG
+            pts: fila[8] || "0"
+          };
+        });
+        setTabla(rows.sort((a, b) => Number(b.pts) - Number(a.pts) || Number(b.dg) - Number(a.dg)));
+      }
+      if (dataP.values) {
+        setPartidos(dataP.values.slice(1).map(f => ({ local: f[0], visitante: f[1], hora: f[2], lugar: f[3], fecha: f[4] })));
+      }
+    } catch (e) { console.error("Error", e); }
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  const tablaFiltrada = tabla.filter(item => item.club.toLowerCase().includes(busqueda.toLowerCase()));
+  const partidosFiltrados = partidos.filter(p => 
+    p.local?.toLowerCase().includes(busqueda.toLowerCase()) || 
+    p.visitante?.toLowerCase().includes(busqueda.toLowerCase())
+  );
+
+  return (
+    <div className="min-h-screen flex flex-col max-w-[100vw]">
+      {/* HEADER RESPONSIVO */}
+      <header className="bg-[#121826] border-b border-slate-800 pt-5 px-4 sticky top-0 z-50">
+        <div className="max-w-5xl mx-auto">
+          <div className="flex justify-between items-center mb-5">
+            <div className="flex items-center gap-2">
+              <div className="bg-green-500 p-1.5 rounded-lg text-black font-bold text-sm shadow-lg shadow-green-500/20">🏆</div>
+              <h1 className="text-lg font-extrabold text-white tracking-tight leading-none">Copa 2026</h1>
+            </div>
+            <div className="bg-green-500/10 text-green-500 text-[9px] font-bold border border-green-500/20 px-2 py-1 rounded-full flex items-center gap-1.5">
+               <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></span> VIVO
+            </div>
+          </div>
+
+          <div className="relative mb-5">
+            <span className="absolute inset-y-0 left-4 flex items-center text-slate-500">🔍</span>
+            <input 
+              type="text" 
+              placeholder="Buscar club..." 
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-green-500/40" 
+            />
+          </div>
+
+          <nav className="flex justify-around sm:justify-start sm:gap-10">
+            <button onClick={() => setTabActiva("tabla")} className={`pb-3 text-[11px] font-bold uppercase tracking-widest transition-all ${tabActiva === "tabla" ? "active-tab" : "text-slate-500"}`}>Posiciones</button>
+            <button onClick={() => setTabActiva("partidos")} className={`pb-3 text-[11px] font-bold uppercase tracking-widest transition-all ${tabActiva === "partidos" ? "active-tab" : "text-slate-500"}`}>Partidos</button>
+          </nav>
+        </div>
+      </header>
+
+      {/* CONTENIDO PRINCIPAL */}
+      <main className="flex-grow w-full max-w-5xl mx-auto p-3 sm:p-6 fade-in">
+        
+        {tabActiva === "tabla" && (
+          <div className="table-container rounded-2xl overflow-hidden shadow-xl">
+            <div className="overflow-x-auto no-scrollbar">
+              <table className="w-full text-left min-w-[600px] sm:min-w-full">
+                <thead>
+                  <tr className="text-slate-500 text-[10px] uppercase tracking-widest font-black border-b border-slate-800 bg-slate-900/30">
+                    <th className="px-4 py-4 w-12 text-center">#</th>
+                    <th className="px-2 py-4">Club</th>
+                    <th className="px-2 py-4 text-center">PJ</th>
+                    <th className="px-2 py-4 text-center text-green-500">PG</th>
+                    <th className="px-2 py-4 text-center text-yellow-500">PE</th>
+                    <th className="px-2 py-4 text-center text-red-500">PP</th>
+                    <th className="px-2 py-4 text-center">DG</th>
+                    <th className="px-4 py-4 text-center text-white">PTS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/40">
+                  {tablaFiltrada.map((fila, i) => (
+                    <tr key={i} className="active:bg-slate-800/40 transition-colors">
+                      <td className="px-4 py-4 relative text-center">
+                        <span className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${i < 3 ? 'bg-green-500' : 'bg-red-500'}`}></span>
+                        <span className="text-[11px] font-bold text-slate-500">{i + 1}</span>
+                      </td>
+                      <td className="px-2 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-[9px] font-black text-slate-400">
+                            {fila.club.substring(0,3).toUpperCase()}
+                          </div>
+                          <span className="font-bold text-white text-xs sm:text-sm">{fila.club}</span>
+                        </div>
+                      </td>
+                      <td className="px-2 py-4 text-center text-xs text-slate-400">{fila.pj}</td>
+                      <td className="px-2 py-4 text-center text-xs font-bold text-green-500/80">{fila.pg}</td>
+                      <td className="px-2 py-4 text-center text-xs font-bold text-yellow-500/80">{fila.pe}</td>
+                      <td className="px-2 py-4 text-center text-xs font-bold text-red-500/70">{fila.pp}</td>
+                      <td className="px-2 py-4 text-center text-xs font-bold">
+                          <span className={fila.dg >= 0 ? 'text-green-500' : 'text-red-500'}>
+                            {fila.dg > 0 ? `+${fila.dg}` : fila.dg}
+                          </span>
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        <div className="pts-badge text-xs">
+                          {fila.pts}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {/* Indicador visual de scroll en móviles */}
+            <div className="sm:hidden bg-slate-900/50 py-1 text-center text-[8px] text-slate-600 font-bold uppercase tracking-widest border-t border-slate-800">
+               Desliza para ver más →
+            </div>
+          </div>
+        )}
+
+        {tabActiva === "partidos" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {partidosFiltrados.map((p, i) => (
+              <div key={i} className="table-container rounded-2xl p-5 shadow-lg border-l-4 border-l-green-500">
+                <div className="flex justify-between items-center mb-5">
+                    <span className="text-[9px] bg-slate-900 text-slate-500 px-2 py-0.5 rounded-md font-bold uppercase tracking-tighter">{p.fecha}</span>
+                    <span className="text-green-500 text-[10px] font-black tracking-widest bg-green-500/5 px-2 rounded">{p.hora}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-center flex-1">
+                    <div className="w-10 h-10 mx-auto rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center mb-2 font-black text-[10px]">{p.local?.substring(0,3).toUpperCase()}</div>
+                    <p className="text-[11px] font-bold text-white uppercase truncate px-1">{p.local}</p>
+                  </div>
+                  <div className="text-slate-800 font-black italic text-lg">VS</div>
+                  <div className="text-center flex-1">
+                    <div className="w-10 h-10 mx-auto rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center mb-2 font-black text-[10px]">{p.visitante?.substring(0,3).toUpperCase()}</div>
+                    <p className="text-[11px] font-bold text-white uppercase truncate px-1">{p.visitante}</p>
+                  </div>
+                </div>
+                <div className="mt-5 pt-3 border-t border-slate-800/50 text-center text-[9px] text-slate-500 font-bold uppercase tracking-widest">
+                  📍 {p.lugar}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+
+      <footer className="text-center py-8 text-slate-600 text-[9px] font-bold tracking-[0.2em] uppercase opacity-40">
+        Copa Liga Barrial 2026
+      </footer>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
